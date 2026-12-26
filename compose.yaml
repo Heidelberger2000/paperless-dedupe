@@ -1,6 +1,6 @@
 services:
   dedupe:
-    build: .
+    image: ghcr.io/heidelberger2000/paperless-dedupe:${DEDUPE_TAG:-latest}
     ports:
       - "127.0.0.1:${DEDUPE_PORT:-8787}:8787"
     environment:

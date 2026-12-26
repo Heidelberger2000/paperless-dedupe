@@ -1,0 +1,4 @@
+services:
+  dedupe:
+    image: paperless-dedupe:local
+    build: .

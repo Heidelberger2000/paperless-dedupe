@@ -2,19 +2,21 @@
 
 Deutschsprachige Webanwendung zur Prüfung und Stapellöschung von Duplikaten in Paperless-ngx. Die lokale Demo ändert nur Beispieldaten. Die Anwendung benötigt weder eine Datenbank noch einen externen KI-Dienst.
 
+[**Installation mit Docker**](INSTALLATION.md) · [Fertige Images für AMD64 und ARM64](https://github.com/Heidelberger2000/paperless-dedupe/releases/latest) · [Builds und Tests](https://github.com/Heidelberger2000/paperless-dedupe/actions/workflows/docker.yml)
+
 ![Dokumentvergleich in der Demo](docs/desktop.png)
 
 ## Start mit Docker Compose
 
-Im Projektordner mit installiertem Docker und Compose ausführen.
+Die [Installationsanleitung](INSTALLATION.md) zeigt den Download ohne GitHub-Anmeldung, den Start über die GitHub Container Registry und die Einrichtung von Paperless-ngx. Wer direkt aus dem Quellcode bauen möchte, führt im Projektordner diese Befehle aus.
 
 ```sh
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
+docker compose -f compose.yaml -f compose.build.yaml config --quiet
+docker compose -f compose.yaml -f compose.build.yaml up -d --build --wait
+docker compose -f compose.yaml -f compose.build.yaml ps
 ```
 
-Sobald der Dienst als `healthy` erscheint, [die Website öffnen](http://127.0.0.1:8787). Beenden mit `docker compose down`. Ein Neustart verwirft alle Sitzungen.
+Sobald der Dienst als `healthy` erscheint, [die Website öffnen](http://127.0.0.1:8787). Beenden mit `docker compose -f compose.yaml -f compose.build.yaml down`. Ein Neustart verwirft alle Sitzungen.
 
 ## Start mit Node.js
 

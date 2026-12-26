@@ -1,4 +1,7 @@
 FROM node:24-alpine
+LABEL org.opencontainers.image.title="Paperless Dedupe" \
+      org.opencontainers.image.description="Duplikate in Paperless-ngx per Prüfsumme und OCR-Text prüfen und löschen." \
+      org.opencontainers.image.source="https://github.com/Heidelberger2000/paperless-dedupe"
 WORKDIR /app
 COPY --chown=node:node package.json server.js paperless.js matching.js demo.js LICENSE-* ./
 COPY --chown=node:node public ./public
