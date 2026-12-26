@@ -1,12 +1,22 @@
 # Paperless Dedupe mit Docker installieren
 
-Die Website läuft als eigener Container neben Paperless-ngx. Sie benötigt lediglich Zugriff auf dessen REST-API. Die Dokumente bleiben in Paperless. Für den Einstieg genügt das fertige Image aus dem GitHub-Release.
+Die Website läuft als eigener Container neben Paperless-ngx. Sie benötigt lediglich Zugriff auf dessen REST-API. Die Dokumente bleiben in Paperless. Das [Docker-Image](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe) ist öffentlich. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
+
+## Schnellstart mit Docker Compose
+
+Lade die [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) als `compose.yaml` in einen leeren Ordner herunter. Öffne dort ein Terminal und führe folgenden Befehl aus.
+
+```sh
+docker compose up -d --wait
+```
+
+Öffne danach [http://127.0.0.1:8787](http://127.0.0.1:8787) und [verbinde Paperless-ngx](#start). Docker wählt die zur CPU passende Variante von `latest` automatisch. Bei einem entfernten Server hilft der [SSH-Tunnel](#remote).
 
 | Umgebung | Passende Installation |
 | --- | --- |
-| Linux-Server, NAS, Raspberry Pi mit 64-Bit-System | [Release herunterladen](#release) |
-| Windows oder macOS mit Docker Desktop | [Manueller Download](#desktop) |
-| Direkter Zugriff auf GHCR | [Aus der Registry installieren](#registry) |
+| Linux, NAS, Raspberry Pi (64 Bit) oder Docker Desktop | [Aus der Registry installieren](#registry) |
+| Linux mit separatem Image-Archiv | [Release herunterladen](#release) |
+| Windows oder macOS mit separatem Image-Archiv | [Manueller Download](#desktop) |
 | Eigener Build aus dem Git-Repository | [Aus dem Quellcode bauen](#build) |
 
 ## Voraussetzungen
@@ -69,7 +79,7 @@ docker compose --env-file release.env ps
 
 Das Image heißt `ghcr.io/heidelberger2000/paperless-dedupe`. Der Tag `latest` folgt dem getesteten Stand von `main`. Releases tragen einen Versionstag wie `v0.1.0`. Mit `sha-<vollständige Commit-ID>` lässt sich ein bestimmter Build wählen. Docker wählt die Plattform automatisch aus.
 
-Falls GitHub beim Abruf eine Anmeldung verlangt, nutze den [öffentlichen Release-Download](#release) oder melde dich mit einem für das Paket berechtigten GitHub-Konto an. Für private Pakete benötigt Docker einen [GitHub-Token (classic) mit read:packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry). Beim Befehl `docker login ghcr.io -u DEIN_GITHUB_NAME` den GitHub-Token als Passwort eingeben. Den Paperless-Token ausschließlich in der Weboberfläche verwenden.
+Der Download funktioniert anonym. Gib den Paperless-Token ausschließlich in der Weboberfläche ein.
 
 Lade die [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) in einen eigenen Ordner herunter. Unter Linux geht das direkt im Terminal.
 

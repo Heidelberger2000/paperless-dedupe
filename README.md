@@ -8,7 +8,18 @@ Deutschsprachige Webanwendung zur Prüfung und Stapellöschung von Duplikaten in
 
 ## Start mit Docker Compose
 
-Die [Installationsanleitung](INSTALLATION.md) zeigt den Download ohne GitHub-Anmeldung, den Start über die GitHub Container Registry und die Einrichtung von Paperless-ngx. Wer direkt aus dem Quellcode bauen möchte, führt im Projektordner diese Befehle aus.
+Das [öffentliche Docker-Image](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe) unterstützt Linux auf AMD64 und ARM64. Für den Schnellstart genügt ein leerer Ordner mit der [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml).
+
+```sh
+docker compose up -d --wait
+docker compose ps
+```
+
+Öffne [http://127.0.0.1:8787](http://127.0.0.1:8787) und wähle **Einstellungen**. Die [Installationsanleitung](INSTALLATION.md) erklärt die Verbindung zu Paperless-ngx, den Zugriff auf einen entfernten Docker-Host, die Installation aus einem Release-Archiv und Updates.
+
+### Optional selbst bauen
+
+Wer direkt aus dem Quellcode bauen möchte, führt im Projektordner diese Befehle aus.
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml config --quiet
