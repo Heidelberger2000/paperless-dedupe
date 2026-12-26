@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paperless Dedupe</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/logo.svg">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Paperless Dedupe">
+      <svg viewBox="0 0 42 42" width="38" height="38" fill="none" aria-hidden="true">
+        <rect x="3" y="9" width="25" height="30" rx="6" fill="#9cbafe"/>
+        <rect x="11" y="2" width="27" height="32" rx="6" fill="#3265ec" stroke="white" stroke-width="2"/>
+        <path d="M18 11h13M18 17h13M18 23h7" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>Paperless<span>Dedupe</span>
+    </a>
+    <nav aria-label="Hauptmenü">
+      <button data-act="home" class="active" data-icon="Copy">Duplikate</button>
+      <button data-act="history" data-icon="History">Verlauf</button>
+      <button data-act="settings" data-icon="Settings">Einstellungen</button>
+    </nav>
+    <button class="status" id="status" data-act="settings">Verbindung</button>
+  </div></header>
+  <main class="wrap">
+    <div class="headline"><h1>Duplikate prüfen</h1>
+      <span class="time" id="time"></span>
+      <button class="primary" data-act="scan" data-icon="ScanLine" id="scan">Scan starten</button>
+    </div>
+    <section id="progress" aria-live="polite"></section>
+    <section class="metrics" id="metrics" aria-label="Statistik"></section>
+    <div class="workspace">
+      <section class="panel sidebar">
+        <div class="sidehead">
+          <div class="flex">
+            <h2>Duplikatgruppen</h2><span id="count"></span>
+            <button class="icon push" data-act="filter" data-icon="SlidersHorizontal" aria-label="Filtern und sortieren" title="Filtern und sortieren"></button>
+          </div>
+          <div class="search" data-icon="Search"><input type="search" id="search" placeholder="Gruppen durchsuchen …" aria-label="Gruppen durchsuchen"></div>
+          <div id="bulk"></div>
+        </div>
+        <div class="list" id="list"></div>
+      </section>
+      <section class="panel" id="comparison" aria-label="Dokumentvergleich"></section>
+    </div>
+    <section id="selection" aria-label="Mehrfachauswahl"></section>
+  </main>
+  <dialog id="dialog" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
