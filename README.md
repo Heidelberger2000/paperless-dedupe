@@ -8,10 +8,10 @@ Deutschsprachige Webanwendung zur Prüfung und Stapellöschung von Duplikaten in
 
 ## Start mit Docker Compose
 
-Das [öffentliche Docker-Image](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe) unterstützt Linux auf AMD64 und ARM64. Für den Schnellstart genügt ein leerer Ordner mit der [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml).
+Das [öffentliche Docker-Image](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe) unterstützt Linux auf AMD64 und ARM64. Lade nur die [compose.yaml](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) in einen leeren Ordner. Sie verwendet immer `ghcr.io/heidelberger2000/paperless-dedupe:latest`. Alle Einstellungen stehen direkt in der Compose-Datei oder in der Weboberfläche.
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --pull always --wait
 docker compose ps
 ```
 
@@ -64,7 +64,7 @@ node server.js
 
 Die Anwendung ist für den lokalen Einzelplatz gedacht. Die Compose-Datei veröffentlicht den Port ausschließlich auf der Loopback-Adresse. Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne zusätzliche Linux-Capabilities. Der Dienst besitzt keine eigene Benutzerverwaltung. Er kann die im Verbindungsdialog angegebene Adresse vom Server aus aufrufen. Keinen ungeschützten Zugang aus dem LAN oder Internet einrichten.
 
-Für Docker optional `.env.example` nach `.env` kopieren. `DEDUPE_PORT` bestimmt den lokalen Hostport. `PAPERLESS_URL` legt eine feste Zieladresse fest. Für Zugriff über einen Reverse Proxy vorher eine feste Paperless-Adresse, Zugangskontrolle, TLS und den zusätzlichen Hostnamen über `APP_HOSTNAME` ohne Port einrichten. Den ursprünglichen Host-Header weiterreichen. Node.js direkt liest diese Werte aus der Prozessumgebung.
+Den Hostport änderst du direkt unter `ports` in der [compose.yaml](compose.yaml). Für eine feste Paperless-Adresse und einen zusätzlichen Hostnamen gibt es dort einen auskommentierten `environment`-Abschnitt. Für den Zugriff über einen Reverse Proxy vorher eine feste Paperless-Adresse, Zugangskontrolle und TLS einrichten. Den ursprünglichen Host-Header weiterreichen. [Konfigurationsbeispiele](INSTALLATION.md#config)
 
 Im Container bezeichnet localhost den Container selbst. Eine vom Container und vom Browser erreichbare HTTPS-Adresse vereinfacht auch die Links zum vollständigen Dokument. Für lokale Paperless-Installationen unter Docker Desktop kann `host.docker.internal` als Ziel dienen, sofern Paperless dort erreichbar ist. Zertifikatsprüfung ist aktiv. Weiterleitungen werden abgelehnt.
 

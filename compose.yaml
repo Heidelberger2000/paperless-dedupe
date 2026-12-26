@@ -1,11 +1,12 @@
 services:
   dedupe:
-    image: ghcr.io/heidelberger2000/paperless-dedupe:${DEDUPE_TAG:-latest}
+    image: ghcr.io/heidelberger2000/paperless-dedupe:latest
     ports:
-      - "127.0.0.1:${DEDUPE_PORT:-8787}:8787"
-    environment:
-      PAPERLESS_URL: "${PAPERLESS_URL:-}"
-      APP_HOSTNAME: "${APP_HOSTNAME:-}"
+      - "127.0.0.1:8787:8787"
+    # Optional direkt hier konfigurieren. Den API-Token nur in der Weboberfläche eingeben.
+    # environment:
+    #   PAPERLESS_URL: "https://paperless.example.de"
+    #   APP_HOSTNAME: "dedupe.example.de"
     read_only: true
     cap_drop: [ALL]
     security_opt:

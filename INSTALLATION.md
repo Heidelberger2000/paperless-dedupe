@@ -1,105 +1,113 @@
-# Paperless Dedupe mit Docker installieren
+# Paperless Dedupe installieren
 
-Die Website läuft als eigener Container neben Paperless-ngx. Sie benötigt lediglich Zugriff auf dessen REST-API. Die Dokumente bleiben in Paperless. Das [Docker-Image](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe) ist öffentlich. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
+Für die Installation genügt eine einzige Datei. Die [compose.yaml](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) verwendet immer das öffentliche Image `ghcr.io/heidelberger2000/paperless-dedupe:latest`. Docker wählt automatisch Linux AMD64 oder ARM64. Ein GitHub-Konto und ein lokaler Build sind nicht erforderlich.
 
 ## Schnellstart mit Docker Compose
 
-Lade die [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) als `compose.yaml` in einen leeren Ordner herunter. Öffne dort ein Terminal und führe folgenden Befehl aus.
+Voraussetzung ist ein laufender Docker-Dienst mit Linux-Containern und aktuellem Compose-Plugin. Prüfe die Installation mit `docker compose version`. Wähle einen freien Port auf dem Host. Standard ist 8787.
+
+**Linux oder macOS** · In einem neuen Ordner ausführen.
 
 ```sh
-docker compose up -d --wait
-```
-
-Öffne danach [http://127.0.0.1:8787](http://127.0.0.1:8787) und [verbinde Paperless-ngx](#start). Docker wählt die zur CPU passende Variante von `latest` automatisch. Bei einem entfernten Server hilft der [SSH-Tunnel](#remote).
-
-| Umgebung | Passende Installation |
-| --- | --- |
-| Linux, NAS, Raspberry Pi (64 Bit) oder Docker Desktop | [Aus der Registry installieren](#registry) |
-| Linux mit separatem Image-Archiv | [Release herunterladen](#release) |
-| Windows oder macOS mit separatem Image-Archiv | [Manueller Download](#desktop) |
-| Eigener Build aus dem Git-Repository | [Aus dem Quellcode bauen](#build) |
-
-## Voraussetzungen
-
-Docker mit Linux-Containern und aktuellem Compose-Plugin muss laufen. Prüfe beides auf dem Docker-Host.
-
-```sh
-docker info --format '{{.OSType}}/{{.Architecture}}'
-docker compose version
-```
-
-Für `linux/x86_64` oder `linux/amd64` wähle **amd64**. Für `linux/aarch64` oder `linux/arm64` wähle **arm64**. Port 8787 muss auf dem Host frei sein. Die Anwendung bindet ihn an `127.0.0.1`. Für einen entfernten Docker-Host nutze den [SSH-Tunnel](#remote).
-
-<a id="release"></a>
-## 1. Release unter Linux ohne GitHub-Anmeldung installieren
-
-Die folgenden Befehle in einer Bash-Sitzung ausführen. Sie wählen die Architektur des Docker-Servers aus und laden nur das passende Image. Die Versionsdatei legt für Compose den Tag des geladenen Images fest.
-
-```bash
-mkdir -p paperless-dedupe
-cd paperless-dedupe
-(
-  set -eu
-  case "$(docker info --format '{{.Architecture}}')" in
-    x86_64|amd64) arch=amd64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) echo "Für diese Architektur gibt es kein fertiges Image."; exit 1 ;;
-  esac
-  base=https://github.com/Heidelberger2000/paperless-dedupe/releases/latest/download
-  file="paperless-dedupe-linux-$arch.tar.gz"
-  for asset in "$file" compose.yaml release.env SHA256SUMS; do
-    curl -fL --retry 3 "$base/$asset" -o "$asset"
-  done
-  grep -F -e "  $file" -e '  compose.yaml' -e '  release.env' SHA256SUMS | sha256sum -c -
-  docker load -i "$file"
-  docker compose --env-file release.env config --quiet
-  docker compose --env-file release.env up -d --pull never --wait
-  docker compose --env-file release.env ps
-)
-```
-
-Der Container sollte als `healthy` erscheinen. Weiter mit [Website öffnen](#start). Behalte `compose.yaml` und `release.env` im selben Verzeichnis. Verwende für eigene Einstellungen die [separate Konfiguration](#config).
-
-<a id="desktop"></a>
-## 2. Manueller Download für Docker Desktop und NAS
-
-1. Unter [Releases](https://github.com/Heidelberger2000/paperless-dedupe/releases/latest) die Dateien `compose.yaml`, `release.env`, `SHA256SUMS` sowie **ein** passendes Image herunterladen. Wähle `paperless-dedupe-linux-amd64.tar.gz` oder `paperless-dedupe-linux-arm64.tar.gz`.
-2. Alle vier Dateien im gleichen Ordner ablegen. Das Image komprimiert lassen. Ein Terminal in diesem Ordner öffnen.
-3. Unter Windows die Prüfsummen in PowerShell mit `Get-FileHash -Algorithm SHA256 .\*.tar.gz, .\compose.yaml, .\release.env` ermitteln. Unter macOS `shasum -a 256 *.tar.gz compose.yaml release.env` verwenden. Die drei Ergebnisse mit `SHA256SUMS` vergleichen. Bei Abweichungen abbrechen.
-4. Zum Starten diese Befehle ausführen. Auf ARM64 im ersten Befehl `amd64` durch `arm64` ersetzen.
-
-```sh
-docker load -i paperless-dedupe-linux-amd64.tar.gz
-docker compose --env-file release.env up -d --pull never --wait
-docker compose --env-file release.env ps
-```
-
-<a id="registry"></a>
-## 3. Direkt aus der GitHub Container Registry installieren
-
-Das Image heißt `ghcr.io/heidelberger2000/paperless-dedupe`. Der Tag `latest` folgt dem getesteten Stand von `main`. Releases tragen einen Versionstag wie `v0.1.0`. Mit `sha-<vollständige Commit-ID>` lässt sich ein bestimmter Build wählen. Docker wählt die Plattform automatisch aus.
-
-Der Download funktioniert anonym. Gib den Paperless-Token ausschließlich in der Weboberfläche ein.
-
-Lade die [Compose-Datei](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) in einen eigenen Ordner herunter. Unter Linux geht das direkt im Terminal.
-
-```sh
-mkdir -p paperless-dedupe
+mkdir paperless-dedupe
 cd paperless-dedupe
 curl -fL https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml -o compose.yaml
-docker compose pull
-docker compose up -d --wait
+docker compose up -d --pull always --wait
 docker compose ps
 ```
 
-Für einen einzelnen Container ohne Compose genügt alternativ dieser Befehl.
+**Windows mit Docker Desktop** · In PowerShell ausführen.
 
-```sh
-docker run -d --name paperless-dedupe --restart unless-stopped --init --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8787:8787 ghcr.io/heidelberger2000/paperless-dedupe:latest
+```powershell
+New-Item -ItemType Directory -Path paperless-dedupe
+Set-Location paperless-dedupe
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml -OutFile compose.yaml
+docker compose up -d --pull always --wait
+docker compose ps
 ```
 
+**Portainer** · Unter **Stacks → Add stack** den Namen `paperless-dedupe` vergeben, den vollständigen Inhalt der [compose.yaml](https://raw.githubusercontent.com/Heidelberger2000/paperless-dedupe/main/compose.yaml) in den Web-Editor kopieren und **Deploy the stack** wählen. Eigene Variablen sind nicht erforderlich. Der Port ist nur auf dem Docker-Host erreichbar. Für Server und NAS siehe [Zugriff per SSH](#remote).
+
+Sobald der Dienst als `healthy` erscheint, öffne [http://127.0.0.1:8787](http://127.0.0.1:8787). Der [Healthcheck](http://127.0.0.1:8787/health) liefert `{"ok":true}`.
+
+<a id="start"></a>
+## Paperless-ngx verbinden
+
+1. Die Website startet im **Demo-Modus**. Teste zunächst den Dokumentvergleich und die Mehrfachauswahl mit Beispieldaten.
+2. Öffne in Paperless-ngx **Mein Profil** und kopiere den API-Token eines Kontos mit Leserechten für die gewünschten Dokumente.
+3. Öffne in Dedupe **Einstellungen**. Gib die Paperless-Basisadresse ohne `/api` ein, beispielsweise `https://paperless.example.de`. Füge dort den API-Token ein und wähle **Verbinden**. Halte den Token aus der Compose-Datei und aus Git heraus.
+4. Wähle **Scan starten**. Prüfe die Vorschläge und bei ähnlichen Dokumenten auch die OCR-Unterschiede. Für eine echte Löschung sind Löschrechte erforderlich. Prüfe zuerst mit entbehrlichen Testdokumenten, dass das gewünschte Exemplar erhalten bleibt und die gelöschte Kopie im Paperless-Papierkorb erscheint.
+
+Die Anwendung läuft als eigener Container und greift über die REST-API auf Paperless-ngx zu. Die Dokumente bleiben in Paperless. Token und Verlauf liegen im Arbeitsspeicher. **Trennen** oder ein Neustart beendet die Sitzung.
+
+<a id="remote"></a>
+## Zugriff auf einen Server oder ein NAS
+
+Die Anwendung hat keine eigene Benutzeranmeldung. Die mitgelieferte Compose-Datei bindet den Port ausschließlich an `127.0.0.1` auf dem Docker-Host. Für einen entfernten Host starte auf deinem Arbeitsplatz einen SSH-Tunnel. Ersetze `benutzer@server` durch deinen SSH-Zugang zum Docker-Host.
+
+```sh
+ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 benutzer@server
+```
+
+Lasse das Terminal geöffnet und rufe [http://127.0.0.1:8787](http://127.0.0.1:8787) auf dem Arbeitsplatz auf. Für dauerhaften Netzwerkzugriff verwende einen Reverse Proxy mit TLS, eigener Zugangskontrolle, unverändertem Host-Header und fest eingestellter Paperless-Adresse.
+
+<a id="config"></a>
+## Einstellungen direkt in compose.yaml
+
+Für den Standardbetrieb kannst du die Datei unverändert lassen. Wenn du bereits eine ältere Installation verwendest, übertrage vor dem Wechsel einen abweichenden Hostport, eine feste Paperless-Adresse oder einen Proxy-Hostnamen direkt in die neue Compose-Datei. Frühere Variablendateien sind ab Version 0.1.1 überflüssig.
+
+**Hostport ändern** · Ersetze unter `ports` die mittlere Zahl. Die folgende Zeile macht Dedupe unter [http://127.0.0.1:8790](http://127.0.0.1:8790) erreichbar. Der Container verwendet weiterhin Port 8787.
+
+```yaml
+    ports:
+      - "127.0.0.1:8790:8787"
+```
+
+**Feste Paperless-Adresse** · Entferne in der mitgelieferten Compose-Datei das Kommentarzeichen vor `environment` und `PAPERLESS_URL` und passe die Adresse an. Aktiviere `APP_HOSTNAME` nur bei einem Reverse Proxy. Trage dafür den Namen der Dedupe-Website ohne Protokoll und Port ein. Der Abschnitt steht unter `services.dedupe` auf derselben Ebene wie `ports`.
+
+```yaml
+    environment:
+      PAPERLESS_URL: "https://paperless.example.de"
+      APP_HOSTNAME: "dedupe.example.de"
+```
+
+Prüfe und übernimm die Änderungen im Installationsordner.
+
+```sh
+docker compose config --quiet
+docker compose up -d --wait
+```
+
+## Aktualisieren und stoppen
+
+Mit folgendem Befehl ruft Docker das aktuelle Image ab und aktualisiert den Container bei Bedarf. Der Tag bleibt immer `latest`. Ein laufender Container aktualisiert sich erst, wenn du den Befehl erneut ausführst.
+
+```sh
+docker compose up -d --pull always --wait
+```
+
+Status und Protokoll anzeigen mit `docker compose ps` und `docker compose logs --tail=80 dedupe`. Beenden mit `docker compose down`.
+
+<a id="release"></a>
+## Offline-Installation aus dem Release-Archiv
+
+Verwende für diese Variante [Release v0.1.1 oder neuer](https://github.com/Heidelberger2000/paperless-dedupe/releases/latest). Ein Rechner mit Internetzugang kann die Dateien herunterladen und auf den Docker-Host übertragen.
+
+1. Ermittle auf dem Docker-Host mit `docker info --format '{{.Architecture}}'` die Architektur. Wähle **amd64** bei `x86_64` oder `amd64`, **arm64** bei `aarch64` oder `arm64`.
+2. Lade die `compose.yaml`, `SHA256SUMS` und genau ein passendes Image-Archiv herunter. Lege alle drei Dateien in einem Ordner ab.
+3. Prüfe unter Linux mit `sha256sum -c --ignore-missing SHA256SUMS`, dass **beide** vorhandenen Dateien mit `OK` bestätigt werden. Unter Windows vergleiche die Ausgabe von `Get-FileHash -Algorithm SHA256 .\*.tar.gz, .\compose.yaml` mit `SHA256SUMS`. Bei Abweichungen abbrechen.
+4. Importiere das komprimierte Archiv. Ersetze auf ARM64 im ersten Befehl `amd64` durch `arm64`.
+
+```sh
+docker load -i paperless-dedupe-linux-amd64.tar.gz
+docker compose up -d --pull never --wait
+docker compose ps
+```
+
+Das Archiv enthält das Image unter demselben lokalen Tag `latest` wie die Registry. Mit `--pull never` verwendet Docker diese lokale Kopie. Wiederhole zum Offline-Update den Import mit dem neuen Archiv und den Start mit `--pull never`. Bewahre das ältere Archiv für einen möglichen Rückwechsel auf.
+
 <a id="build"></a>
-## 4. Aus dem Quellcode bauen
+## Optional aus dem Quellcode bauen
 
 ```sh
 git clone https://github.com/Heidelberger2000/paperless-dedupe.git
@@ -107,73 +115,16 @@ cd paperless-dedupe
 docker compose -f compose.yaml -f compose.build.yaml up -d --build --wait
 ```
 
-Das zusätzliche Compose-File wählt das lokal gebaute Image `paperless-dedupe:local`. Verwende bei weiteren Compose-Befehlen für diese Variante beide `-f`-Optionen.
+Die zusätzliche Datei baut das lokale Image `paperless-dedupe:latest`. Verwende für diese Variante auch bei weiteren Compose-Befehlen beide `-f`-Optionen.
 
-<a id="start"></a>
-## Website öffnen und Paperless verbinden
-
-1. Öffne [http://127.0.0.1:8787](http://127.0.0.1:8787). Die Website startet im **Demo-Modus**. Du kannst einen Scan, die Mehrfachauswahl und eine simulierte Löschung ausprobieren. Der [Healthcheck](http://127.0.0.1:8787/health) liefert `{"ok":true}`.
-2. Öffne in Paperless-ngx das Benutzermenü und **Mein Profil**. Kopiere den API-Token eines Kontos, das die gewünschten Dokumente lesen darf. Für den ersten Scan genügen Leserechte. Erzeuge nur dann einen neuen Token, wenn du noch keinen hast.
-3. Öffne in Dedupe **Einstellungen**. Trage die Paperless-Basisadresse ohne `/api` ein, zum Beispiel `https://paperless.example.de`. Füge den Paperless-Token ein und wähle **Verbinden**.
-4. Klicke **Scan starten**. Prüfe bei ähnlichen Dokumenten die OCR-Unterschiede und kontrolliere das vollständige Original in Paperless. Für eine echte Löschung sind Löschrechte erforderlich. Prüfe beim ersten Test mit entbehrlichen Testdokumenten, dass das gewünschte Exemplar erhalten bleibt und die gelöschte Kopie im Paperless-Papierkorb erscheint.
-
-Die Anwendung speichert Token und Verlauf nur im Arbeitsspeicher. **Trennen** oder ein Neustart beendet die Sitzung. Der Healthcheck bestätigt die Erreichbarkeit von Dedupe. Die Paperless-Verbindung wird separat beim Verbinden geprüft.
-
-<a id="remote"></a>
-## Zugriff auf einen Server oder ein NAS
-
-Ist Docker auf einem anderen Rechner installiert, starte auf deinem Arbeitsplatz einen SSH-Tunnel. Ersetze `benutzer@server` durch deinen SSH-Zugang zum Docker-Host.
-
-```sh
-ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 benutzer@server
-```
-
-Lasse das Terminal geöffnet und rufe [http://127.0.0.1:8787](http://127.0.0.1:8787) auf dem Arbeitsplatz auf. Für dauerhaften Netzwerkzugriff verwende einen Reverse Proxy mit TLS, eigener Zugangskontrolle, unverändertem Host-Header und fest eingestellter Paperless-Adresse. Die Anwendung selbst hat keine Benutzeranmeldung.
-
-<a id="config"></a>
-## Optionale Konfiguration
-
-Lege eine Datei `.env` neben `compose.yaml` an. Nur benötigte Zeilen eintragen. Im Beispiel ist die Anwendung danach unter Port 8790 erreichbar.
-
-```dotenv
-DEDUPE_PORT=8790
-PAPERLESS_URL=https://paperless.example.de
-# APP_HOSTNAME=dedupe.example.de
-```
-
-- `DEDUPE_PORT` ist der Port auf dem Host. Der Port im Container bleibt 8787.
-- `PAPERLESS_URL` legt eine feste Zieladresse für alle Sitzungen fest. Die Adresse muss aus dem Container erreichbar sein. Eine auch im Browser gültige Adresse ermöglicht direkte Links zu den Dokumenten.
-- `APP_HOSTNAME` erlaubt einen zusätzlichen Hostnamen ohne Protokoll und Port für den Reverse Proxy.
-- `DEDUPE_TAG` wählt beim Registry-Betrieb den Image-Tag. Bei der Download-Variante steht dieser Wert in `release.env`.
-
-Bei der Download-Variante beide Dateien einlesen, sobald eine eigene `.env` existiert.
-
-```sh
-docker compose --env-file .env --env-file release.env up -d --pull never --wait
-```
-
-Beim Registry-Betrieb liest `docker compose up -d --wait` die Datei `.env` automatisch ein. Keine API-Token in Compose-Dateien oder Git eintragen.
-
-## Aktualisieren, prüfen und stoppen
-
-**Release-Download** · Lade die neue Version in einem separaten Ordner herunter und prüfe sie wie oben. Bewahre die alte Versionsdatei und das bisherige Image für einen Rückwechsel auf. Ersetze im bisherigen Installationsordner `compose.yaml` und `release.env` durch die geprüften neuen Dateien, importiere das neue Image mit `docker load -i DATEINAME.tar.gz` und wiederhole den Startbefehl. Eigene Einstellungen bleiben in `.env`. Für einen Rückwechsel die früheren Dateien und den früheren Tag verwenden.
-
-**Registry** · Führe im Installationsordner `docker compose pull` und anschließend `docker compose up -d --wait` aus. Bei einem festen Versions-Tag zuvor `DEDUPE_TAG` anpassen.
-
-**Diagnose und Stopp** · Für die Download-Variante gelten folgende Befehle. Bei der Registry-Variante `--env-file release.env` weglassen.
-
-```sh
-docker compose --env-file release.env ps
-docker compose --env-file release.env logs --tail=80 dedupe
-docker compose --env-file release.env down
-```
+## Fehlerbehebung
 
 | Problem | Lösung |
 | --- | --- |
-| `denied` beim Pull | Für den Release-Download das Image zuerst mit `docker load` importieren und mit `--env-file release.env` und `--pull never` starten. |
-| Port belegt | `DEDUPE_PORT` ändern und bei Bedarf den SSH-Tunnel anpassen. |
-| Paperless nicht erreichbar | Im Container verweist `localhost` auf Dedupe selbst. Nutze eine erreichbare HTTPS-Adresse oder unter Docker Desktop gegebenenfalls `host.docker.internal`. Prüfe Zertifikat und direkte Zieladresse. Weiterleitungen werden abgelehnt. |
+| Port belegt | Den Hostport unter `ports` ändern und bei Bedarf den SSH-Tunnel anpassen. |
+| Paperless nicht erreichbar | Im Container verweist `localhost` auf Dedupe selbst. Nutze eine vom Container erreichbare HTTPS-Adresse oder unter Docker Desktop gegebenenfalls `host.docker.internal`. Prüfe Zertifikat und direkte Zieladresse. Weiterleitungen werden abgelehnt. |
 | HTTP 401 oder 403 | Token und Dokumentberechtigungen in Paperless prüfen. Bei einem Reverse Proxy auch den Host-Header und `APP_HOSTNAME` prüfen. |
+| Offline-Start meldet fehlendes Image | Das Archiv ab v0.1.1 mit `docker load` importieren. Den Tag mit `docker compose config --images` und `docker image ls` vergleichen. |
 | `exec format error` | Prüfe die Architektur des Docker-Servers und lade das dazu passende Release-Archiv. |
 
 Weitere Details stehen im [Handbuch zur Duplikaterkennung](README.md#erstes-archiv-prüfen) und in der [offiziellen Paperless-API-Dokumentation](https://docs.paperless-ngx.com/api/).

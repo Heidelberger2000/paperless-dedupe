@@ -1,4 +1,5 @@
 services:
   dedupe:
-    image: paperless-dedupe:local
+    image: paperless-dedupe:latest
+    pull_policy: build
     build: .
