@@ -1,27 +1,53 @@
 import {createServer} from 'node:http'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,timingSafeEqual} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
-import {Paperless, Problem, baseUrl} from './paperless.js'
+import {Paperless, Problem, baseUrl, setting, minWords} from './paperless.js'
 import {demoGroups, scanDemo} from './demo.js'
 
 const sessions = new Map()
 const fixedUrl = process.env.PAPERLESS_URL ? baseUrl(process.env.PAPERLESS_URL) : ''
-const ttl = 2*60*60*1000
+const ttl = setting('SESSION_MINUTES',120,1,10080)*60000
+const historyLimit=setting('HISTORY_LIMIT',150,0,1000)
+const password=process.env.APP_PASSWORD
+const auth=password && Buffer.from('Basic '+Buffer.from('admin:'+password).toString('base64'))
+const token=process.env.PAPERLESS_TOKEN
+if(token && !fixedUrl) throw Error('PAPERLESS_TOKEN benötigt PAPERLESS_URL')
+const managed=token ? new Paperless(fixedUrl,token) : null
+const publicUrl=process.env.PAPERLESS_PUBLIC_URL ? baseUrl(process.env.PAPERLESS_PUBLIC_URL) : ''
+const autoScan=setting('AUTO_SCAN',false)
+const options={
+  managed:!!managed, minWords, demoEnabled:setting('DEMO_ENABLED',true),
+  locked:setting('LOCK_SCAN_SETTINGS',false), threshold:setting('OCR_THRESHOLD',90,75,100),
+  allowDelete:setting('ALLOW_DELETE',true), limit:setting('MAX_DELETE_BATCH',0,0,10000),
+  order:setting('DEFAULT_SORT','new',['new','score','size','name']),
+  filter:setting('DEFAULT_FILTER','all',['all','file','ocr']),
+  keep:setting('KEEP_STRATEGY','oldest',['oldest','newest','most_tags','largest'])
+}
+const defaultThreshold=setting('OCR_ENABLED',true)?options.threshold:0
+function prepare(groups) {
+  for(const g of groups) {
+    if(options.keep==='newest') g.docs.reverse()
+    if(options.keep==='most_tags') g.docs.sort((a,b)=>b.tags-a.tags)
+    if(options.keep==='largest') g.docs.sort((a,b)=>b.size-a.size)
+  }
+  return groups
+}
 let deleting = false
 
 function record(s, message, ids=[]) {
   s.history.unshift({message,ids,at:Date.now()})
-  s.history.length = Math.min(150,s.history.length)
+  s.history.length = Math.min(historyLimit,s.history.length)
 }
-function initialize(api=null, threshold=90) {
+function initialize(api=null, threshold=defaultThreshold) {
+  const demo=!api && options.demoEnabled
   const s = {api, threshold, revision:randomUUID(), history:[], removed:new Set(), error:'',
-    groups:api?[]:demoGroups(), total:api?0:2847, excluded:0, scanned:api?0:Date.now(), last:Date.now()}
-  if (!api) record(s,'Demo-Scan mit 12 Gruppen')
+    groups:demo?prepare(demoGroups().filter(g=>g.kind==='file'||(threshold && g.score>=threshold))):[], total:demo?2847:0, excluded:0, scanned:demo?Date.now():0, last:Date.now()}
+  if (demo) record(s,'Demo-Scan mit '+s.groups.length+' Gruppen')
   return s
 }
 function snapshot(s) {
-  return {demo:!s.api, url:s.api?.url || fixedUrl, fixed:!!fixedUrl, threshold:s.threshold,
+  return {options, publicUrl, demo:!s.api, url:s.api?.url || fixedUrl, fixed:!!fixedUrl, threshold:s.threshold,
     total:s.total, excluded:s.excluded, scanned:s.scanned, revision:s.revision, groups:s.groups,
     history:s.history, progress:s.progress, error:s.error, busy:!!s.busy, stale:!!s.stale}
 }
@@ -41,7 +67,7 @@ async function scan(s,threshold) {
     const groups = await (s.api ? s.api.scan(threshold,progress,controller.signal)
       : scanDemo(s,threshold,progress,controller.signal))
     controller.signal.throwIfAborted()
-    Object.assign(s,{groups,threshold,total:progress.total,excluded:progress.excluded,
+    Object.assign(s,{groups:prepare(groups),threshold,total:progress.total,excluded:progress.excluded,
       revision:randomUUID(),scanned:Date.now(),stale:false})
     record(s,'Scan abgeschlossen · '+groups.length+' Gruppen')
   } catch (e) {
@@ -57,6 +83,8 @@ export async function removeSelected(s,body) {
     throw new Problem('Auswahl veraltet oder Aktion läuft. Ansicht aktualisieren.')
   if (!Array.isArray(ids) || !ids.length || new Set(ids).size!==ids.length || !Array.isArray(reviewed))
     throw new Problem('Ungültige Auswahl.')
+  if(!options.allowDelete) throw new Problem('Löschen ist deaktiviert.')
+  if(options.limit && ids.length>options.limit) throw new Problem('Maximal '+options.limit+' Dokumente pro Löschung.')
   const chosen = new Set(ids), plan=[]
   for (const group of s.groups) {
     const keep = group.docs.find(d=>!chosen.has(d.id))
@@ -118,6 +146,13 @@ async function handler(req,res) {
     return json(res,{error:'Zugriff verweigert.'},403)
   const path = req.url.split('?')[0].replace(/^\/$/,'/index.html')
   if (req.method==='GET' && path==='/health') return json(res,{ok:true})
+  if(auth) {
+    const supplied=Buffer.from(req.headers.authorization || '')
+    if(auth.length!==supplied.length || !timingSafeEqual(auth,supplied)) {
+      res.setHeader('WWW-Authenticate','Basic realm="Paperless Dedupe", charset="UTF-8"')
+      return json(res,{error:'Anmeldung erforderlich.'},401)
+    }
+  }
   if (req.method==='GET' && assets.includes(path)) {
     const data=await readFile(new URL('./public'+path,import.meta.url))
     res.writeHead(200,{'Content-Type':types[path.split('.').pop()]})
@@ -133,7 +168,16 @@ async function handler(req,res) {
     res.setHeader('Set-Cookie','dedupe='+id+'; HttpOnly; Path=/; SameSite=Strict'+(origin?.startsWith('https:')?'; Secure':''))
   }
   if (req.method==='GET' && path==='/api/state') {
-    if (!s) replace(initialize())
+    if (!s) {
+      replace(initialize(managed))
+      if(managed) {
+        try {
+          s.total=await managed.test()
+          record(s,'Verbindung hergestellt')
+          if(autoScan) void scan(s,s.threshold)
+        } catch(e) { s.error=errorText(e) }
+      }
+    }
     s.last=Date.now()
     return json(res,snapshot(s))
   }
@@ -156,7 +200,9 @@ async function handler(req,res) {
   if (req.method!=='POST') return json(res,{error:'Nicht gefunden.'},404)
   const body=await parseBody(req)
   if (s.busy || (s.progress && path!=='/api/cancel')) throw new Problem('Bitte laufende Aktion abwarten.')
-  const t=body.threshold ?? s.threshold
+  if(managed && ['/api/connect','/api/demo'].includes(path)) throw new Problem('Verbindung in docker.yaml festgelegt.')
+  if(!s.api && !options.demoEnabled && path!=='/api/connect') throw new Problem('Bitte Paperless verbinden.')
+  const t=options.locked ? defaultThreshold : (body.threshold ?? s.threshold)
   if (!Number.isInteger(t) || (t!==0 && (t<75 || t>100))) throw new Problem('Ungültiger OCR-Schwellenwert.')
   switch (path) {
     case '/api/connect': {
@@ -168,6 +214,7 @@ async function handler(req,res) {
         next.total=await api.test()
         record(next,'Verbindung hergestellt')
         replace(next)
+        if(autoScan) void scan(next,t)
       } finally { current.busy=false }
       break
     }

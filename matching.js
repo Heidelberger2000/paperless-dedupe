@@ -5,9 +5,9 @@ export function words(content) {
 }
 
 // Compact fingerprints for OCR candidates only. Never used as file checksums.
-export function features(content) {
+export function features(content,minWords=24) {
   const tokens = words(content)
-  if (tokens.length < 24) return []
+  if (tokens.length < minWords) return []
   const grams = new Set()
   for (let i = 2; i < tokens.length; i++) {
     const gram = tokens[i-2] + ' ' + tokens[i-1] + ' ' + tokens[i]

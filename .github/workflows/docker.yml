@@ -46,22 +46,23 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          docker compose config --quiet
-          test "$(docker compose config --images)" = "$IMAGE:latest"
-          docker compose -f compose.yaml -f compose.build.yaml config --quiet
+          cmp docker.yaml compose.yaml
+          docker compose -f docker.yaml config --quiet
+          test "$(docker compose -f docker.yaml config --images)" = "$IMAGE:latest"
+          docker compose -f docker.yaml -f compose.build.yaml config --quiet
           docker build --pull --provenance=false \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             -t "$IMAGE:latest" -t "$IMAGE:sha-$GITHUB_SHA-$ARCH" .
           test "$(docker image inspect "$IMAGE:latest" --format '{{.Architecture}}')" = "$ARCH"
-          trap 'docker compose logs; docker compose down' EXIT
-          docker compose up --pull never --wait --wait-timeout 90
-          docker compose ps
+          trap 'docker compose -f docker.yaml logs; docker compose -f docker.yaml down' EXIT
+          docker compose -f docker.yaml up --pull never --wait --wait-timeout 90
+          docker compose -f docker.yaml ps
           curl -fsS http://127.0.0.1:8787/health | jq -e '.ok'
           curl -fsS http://127.0.0.1:8787/api/state | jq -e '.demo and (.groups | length > 0)'
           curl -fsS http://127.0.0.1:8787/app.js -o /dev/null
           curl -fsS http://127.0.0.1:8787/inter.woff2 -o /dev/null
-          docker compose exec -T dedupe sh -c 'test "$(id -u)" != 0'
+          docker compose -f docker.yaml exec -T dedupe sh -c 'test "$(id -u)" != 0'
       - name: Push tested platform image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -124,14 +125,14 @@ jobs:
             docker load -i "$file"
             test "$(docker image inspect "$IMAGE:latest" --format '{{.Architecture}}')" = "$arch"
             if [[ "$arch" == amd64 ]]; then
-              docker compose up --pull never --wait --wait-timeout 90
+              docker compose -f docker.yaml up --pull never --wait --wait-timeout 90
               curl -fsS http://127.0.0.1:8787/health | jq -e '.ok'
-              docker compose down
+              docker compose -f docker.yaml down
             fi
             docker image rm "$IMAGE:latest"
           done
-          sha256sum *.tar.gz compose.yaml > SHA256SUMS
+          sha256sum *.tar.gz docker.yaml > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Paperless Dedupe $GITHUB_REF_NAME" \
-            --notes "Nur compose.yaml herunterladen und mit docker compose up -d --pull always --wait starten. Die Compose-Datei verwendet immer latest. Die Archive sind für die Offline-Installation vorgesehen. [Installationsanleitung]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/INSTALLATION.md) · [Container Registry](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe)" \
-            *.tar.gz SHA256SUMS compose.yaml
+            --notes "Nur docker.yaml herunterladen und mit docker compose -f docker.yaml up -d --pull always --wait starten. Die Compose-Datei verwendet immer latest. Die Archive sind für die Offline-Installation vorgesehen. [Installationsanleitung]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/INSTALLATION.md) · [Container Registry](https://github.com/Heidelberger2000/paperless-dedupe/pkgs/container/paperless-dedupe)" \
+            *.tar.gz SHA256SUMS docker.yaml

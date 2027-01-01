@@ -1,6 +1,18 @@
 import {createHash} from 'node:crypto'
 import {features, groupDocuments} from './matching.js'
 
+export function setting(key, fallback, min, max) {
+  const value = process.env[key] ?? String(fallback)
+  if (typeof fallback==='boolean' && ['true','false'].includes(value)) return value==='true'
+  if (Array.isArray(min) && min.includes(value)) return value
+  if (typeof fallback==='number' && /^\d+$/.test(value) && +value>=min && +value<=max) return +value
+  throw Error('Ungültiger Konfigurationswert für '+key)
+}
+const pageSize=setting('API_PAGE_SIZE',50,1,100)
+const concurrency=setting('API_CONCURRENCY',3,1,16)
+const timeoutMs=setting('API_TIMEOUT_SECONDS',45,1,600)*1000
+export const minWords=setting('OCR_MIN_WORDS',24,14,10000)
+
 export class Problem extends Error {}
 
 export function baseUrl(input) {
@@ -59,13 +71,13 @@ export class Paperless {
       added:row.added || '', created:row.created_date || row.created || '',
       pages:row.page_count, asn:row.archive_serial_number, tags:row.tags?.length || 0,
       numbers:ocr ? [...new Set((row.content || '').match(/\d+(?:[.,:/-]\d+)*/g) || [])].slice(0,200) : [],
-      grams:ocr ? features(row.content) : []}
+      grams:ocr ? features(row.content,minWords) : []}
   }
   async scan(threshold, progress, signal) {
     const docs = [], seen = new Set()
     let page=1, total
     do {
-      const data = await this.request('?page_size=50&ordering=id&page='+page,signal)
+      const data = await this.request('?page_size='+pageSize+'&ordering=id&page='+page,signal)
       total ??= data.count
       if (data.count !== total || !Array.isArray(data.results) || !Number.isSafeInteger(total))
         throw new Problem('Dokumentbestand hat sich geändert. Bitte neu scannen.')
@@ -77,8 +89,8 @@ export class Paperless {
         if (protectedDoc(row)) { progress.excluded++; progress.done++ }
         else rows.push(row)
       }
-      for (let i=0;i<rows.length;i+=3) {
-        const batch = await Promise.all(rows.slice(i,i+3).map(row=>this.describe(row,signal,threshold)))
+      for (let i=0;i<rows.length;i+=concurrency) {
+        const batch = await Promise.all(rows.slice(i,i+concurrency).map(row=>this.describe(row,signal,threshold)))
         docs.push(...batch)
         progress.done += batch.length
       }
@@ -100,6 +112,6 @@ function protectedDoc(row) {
   return row.deleted_at || row.root_document || row.versions?.some(v=>v.id!==row.id)
 }
 function Signal(signal) {
-  const timeout = AbortSignal.timeout(45000)
+  const timeout = AbortSignal.timeout(timeoutMs)
   return signal ? AbortSignal.any([signal,timeout]) : timeout
 }

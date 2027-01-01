@@ -1,0 +1,34 @@
+services:
+  dedupe:
+    image: ghcr.io/heidelberger2000/paperless-dedupe:latest
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      # Verbindung optional vorbelegen. Lokale Kopie mit Geheimnissen niemals hochladen.
+      PAPERLESS_URL: ""
+      PAPERLESS_TOKEN: ""        # Nur mit fester URL. Leer = Eingabe im Browser
+      PAPERLESS_PUBLIC_URL: ""   # Optional abweichende Adresse für Browserlinks
+      APP_HOSTNAME: ""           # Zusätzlicher Hostname oder IP ohne Port
+      APP_PASSWORD: ""           # HTTP Basic, Benutzer admin. Für Netzwerkzugriff TLS nutzen
+      DEMO_ENABLED: "true"       # Beispieldaten ohne Token
+      AUTO_SCAN: "false"         # Nach Verbindung pro Sitzung
+      OCR_ENABLED: "true"
+      OCR_THRESHOLD: "90"        # 75–100 Prozent
+      OCR_MIN_WORDS: "24"        # 14–10000
+      LOCK_SCAN_SETTINGS: "false"
+      KEEP_STRATEGY: "oldest"    # oldest, newest, most_tags, largest
+      DEFAULT_SORT: "new"        # new, score, size, name
+      DEFAULT_FILTER: "all"      # all, file, ocr
+      ALLOW_DELETE: "true"
+      MAX_DELETE_BATCH: "0"      # 0 = unbegrenzt, sonst 1–10000
+      API_PAGE_SIZE: "50"        # 1–100
+      API_CONCURRENCY: "3"       # 1–16
+      API_TIMEOUT_SECONDS: "45"  # 1–600
+      SESSION_MINUTES: "120"     # 1–10080
+      HISTORY_LIMIT: "150"       # 0–1000
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped

@@ -33,7 +33,7 @@ async function request(path,data) {
 }
 function reset() {
   keepers.clear(); selected.clear(); reviewed.clear(); skipped.clear()
-  current=null; filter='all'; order='new'; $('#search').value=''; $('#list').scrollTop=0
+  current=null; filter=state.options.filter; order=state.options.order; $('#search').value=''; $('#list').scrollTop=0
 }
 function visible() {
   const q=$('#search').value.trim().toLowerCase()
@@ -60,7 +60,7 @@ function stats() {
 }
 function render() {
   const locked=!!(state.progress||state.busy)
-  $('#status').innerHTML=(state.demo?icon('FlaskConical')+'Demo-Modus':'<i></i>Verbunden')+icon('ChevronDown')
+  $('#status').innerHTML=(state.demo?state.options.demoEnabled?icon('FlaskConical')+'Demo-Modus':'Verbinden':state.error?'Paperless prüfen':'<i></i>Verbunden')+icon('ChevronDown')
   $('#status').title=state.demo?'Mit Paperless-ngx verbinden':state.url
   $('#time').innerHTML=icon('Clock3')+(state.scanned?'Letzter Scan: '+time(state.scanned):'Noch kein Scan')
   $('#scan').disabled=locked
@@ -92,10 +92,14 @@ function renderList() {
   const n=selected.size
   $('#selection').innerHTML=n?`<div class="batch"><strong>${icon('SquareCheck')}${n} ${n===1?'Dokument':'Dokumente'} ausgewählt</strong><button data-act="clear">Auswahl aufheben</button><button class="danger" data-act="batch" ${state.progress?'disabled':''}>${icon('Trash2')}Auswahl löschen (${n})</button></div>`:''
   document.body.classList.toggle('selecting',!!n)
+  if(!state.options.allowDelete) {
+    document.querySelectorAll('main .danger,main input[type=checkbox]').forEach(b=>b.disabled=true)
+    $('#bulk').textContent='Nur Lesen · Löschungen deaktiviert'
+  }
   if(state.stale)document.querySelectorAll('main .danger').forEach(b=>{b.disabled=true;b.title='Neuer Scan erforderlich'})
 }
 function detailLink(d) {
-  return state.demo?'':`<a href="${esc(state.url)}/documents/${d.id}/details" target="_blank" rel="noopener noreferrer" title="In Paperless öffnen" aria-label="In Paperless öffnen">${icon('ExternalLink')}</a>`
+  return state.demo?'':`<a href="${esc(state.publicUrl||state.url)}/documents/${d.id}/details" target="_blank" rel="noopener noreferrer" title="In Paperless öffnen" aria-label="In Paperless öffnen">${icon('ExternalLink')}</a>`
 }
 function card(d,g) {
   const keep=d.id===keeper(g)
@@ -120,6 +124,10 @@ function card(d,g) {
 }
 function compare(groups) {
   const g=group(), el=$('#comparison'), i=groups.indexOf(g)
+  if(state.demo&&!state.options.demoEnabled) {
+    el.innerHTML='<div class="empty"><button class="primary" data-act="settings">Paperless verbinden</button></div>'
+    return
+  }
   if(!g) {
     el.innerHTML=`<div class="empty">${icon('FileCheck2')}<h2>${!state.scanned?'Bereit für den ersten Scan':state.groups.length?'Keine passenden Treffer':'Keine offenen Duplikate'}</h2><p>${!state.scanned?num(state.total)+' Dokumente in Paperless-ngx gefunden.':state.groups.length?'Passe die Filter oder die Suche an.':'Starte einen neuen Scan, um den Bestand zu prüfen.'}</p>
     ${state.groups.length?'<button class="secondary" data-act="unfilter">Filter zurücksetzen</button>':''}</div>`
@@ -157,20 +165,26 @@ function settings() {
   show('Einstellungen',`
     <form id="settings">
     <h3>Paperless-ngx</h3>
-    <p>${state.demo?'Im Demo-Modus werden nur Beispieldaten geändert. Verbinde deine Instanz für einen echten Scan.':'Verbunden mit '+esc(state.url)+'. Zugangsdaten gelten nur für diese Sitzung.'}</p>
+    <p>${state.options.managed?'Verbindung über docker.yaml · '+esc(state.url):state.demo&&!state.options.demoEnabled?'Bitte Paperless verbinden.':state.demo?'Im Demo-Modus werden nur Beispieldaten geändert. Verbinde deine Instanz für einen echten Scan.':'Verbunden mit '+esc(state.url)+'. Zugangsdaten gelten nur für diese Sitzung.'}</p>
     ${state.demo?`<label>Paperless-URL<input name="url" type="url" placeholder="https://paperless.example.de" value="${esc(state.url)}" required ${state.fixed?'readonly':''}></label>
     <label>API-Token<input name="token" autocomplete="off" type="password" placeholder="Token aus „Mein Profil“" required></label>
     <small>Der Server hält den Token nur im Arbeitsspeicher. Verwende HTTPS oder ein vertrauenswürdiges lokales Netz.</small>`:''}
     <hr>
     <h3>Erkennung</h3>
     <label class="inline"><input id="ocr" type="checkbox" ${threshold?'checked':''}>Ähnliche OCR-Texte einbeziehen</label>
-    <label>Mindestähnlichkeit <output>${threshold||90} %</output><input type="range" min="75" max="100" id="threshold" value="${threshold||90}" ${!threshold?'disabled':''}></label>
-    <small>Der nächste Scan vergleicht immer Prüfsumme und Dateigröße. OCR nutzt Wortfolgen ab 24 Wörtern. Ein niedrigerer Wert liefert mehr mögliche Treffer.</small>
+    <label>Mindestähnlichkeit <output>${threshold||state.options.threshold} %</output><input type="range" min="75" max="100" id="threshold" value="${threshold||state.options.threshold}" ${!threshold?'disabled':''}></label>
+    <small>Der nächste Scan vergleicht immer Prüfsumme und Dateigröße. OCR nutzt Wortfolgen ab ${state.options.minWords} Wörtern. Ein niedrigerer Wert liefert mehr mögliche Treffer.</small>
     <div class="actions">
-      <button type="button" class="secondary" data-act="demo">${state.demo?'Demo zurücksetzen':'Trennen'}</button>
+      <button type="button" ${state.options.managed?'hidden':''} class="secondary" data-act="demo">${state.demo?'Demo zurücksetzen':'Trennen'}</button>
       ${state.demo?'<button type="button" data-act="apply">Übernehmen</button>':''}
       <button class="primary" type="submit">${state.demo?'Verbinden':'Speichern'}</button>
     </div></form>`)
+  if(state.options.managed) dialog.querySelector('[data-act="demo"]').remove()
+  if(state.options.locked) {
+    $('#ocr').disabled=true
+    $('#threshold').disabled=true
+    $('#settings h3:last-of-type').textContent='Erkennung · in docker.yaml festgelegt'
+  }
 }
 function showFilter() {
   const options=(obj,val)=>Object.entries(obj).map(([v,label])=>`<option value="${v}" ${v===val?'selected':''}>${label}</option>`).join('')
@@ -183,7 +197,8 @@ function history() {
   show('Verlauf',`<p>Aktivitäten dieser Sitzung${state.demo?' im Demo-Modus':''}.</p>`+state.history.map(h=>`<div class="event"><small>${time(h.at)}</small><b>${esc(h.message)}</b>${h.ids.map(id=>'#'+id).join(', ')}</div>`).join(''))
 }
 function confirmDelete(ids) {
-  if(!ids.length||state.progress)return
+  if(!ids.length||state.progress||!state.options.allowDelete)return
+  if(state.options.limit && ids.length>state.options.limit)return toast('Maximal '+state.options.limit+' Dokumente pro Löschung.')
   const groups=state.groups.filter(g=>g.docs.some(d=>ids.includes(d.id)))
   if (groups.some(g=>!enabled(g))) return toast('Bitte zuerst alle OCR-Treffer prüfen.')
   show(ids.length===1?'Duplikat löschen?':ids.length+' Duplikate löschen?',`
@@ -271,7 +286,7 @@ async function showTexts() {
 }
 const actions={
   home:()=>{dialog.close();window.scrollTo(0,0)}, history, settings, filter:showFilter, close:()=>dialog.close(),
-  scan:()=>selected.size?show('Erneut scannen?','<p>Die aktuelle Auswahl wird nach dem Scan aufgehoben.</p><div class="actions"><button data-act="close">Abbrechen</button><button class="primary" data-act="rescan">Scan starten</button></div>'):execute(startScan),
+  scan:()=>state.demo&&!state.options.demoEnabled?settings():selected.size?show('Erneut scannen?','<p>Die aktuelle Auswahl wird nach dem Scan aufgehoben.</p><div class="actions"><button data-act="close">Abbrechen</button><button class="primary" data-act="rescan">Scan starten</button></div>'):execute(startScan),
   rescan:()=>execute(startScan),
   cancel:()=>execute(()=>request('cancel',{})),
   dismiss:()=>{state.error=state.stale?'Bitte vor weiteren Löschungen erneut scannen.':''; render()},
@@ -337,7 +352,7 @@ document.addEventListener('submit',e=>{
     execute(async()=>{
       const t=$('#ocr').checked?Number($('#threshold').value):0
       state=await request('connect',{...data,threshold:t})
-      threshold=t;reset();dialog.close();render();toast('Verbunden. Der Scan kann jetzt gestartet werden.')
+      threshold=t;reset();dialog.close();render();if(state.progress)poll();else toast('Verbunden. Der Scan kann jetzt gestartet werden.')
     })
   }
 })
@@ -345,7 +360,8 @@ async function init() {
   try {
     state=await request('state')
     threshold=state.threshold
-    render()
+    reset();render()
+    if(state.demo&&!state.options.demoEnabled)settings()
     if(state.progress||state.busy)poll()
   } catch(e) {$('#progress').innerHTML='<div class="notice warning">Verbindung fehlgeschlagen. <button data-act="retry">Neu laden</button></div>'; $('[data-act="retry"]').onclick=()=>location.reload();console.error(e)}
 }
